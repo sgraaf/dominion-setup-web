@@ -6,6 +6,7 @@
   import Icon from "./components/Icon.svelte";
   import { cardPool } from "./lib/cards";
   import { engine } from "./lib/engine/client";
+  import { blackMarketSizeError } from "./lib/options";
   import { addRecent, hasGame, removeGame, type RecentGame } from "./lib/recent";
   import { collection, preferences, recentGames, savedGames } from "./lib/settings.svelte";
   import { isBoardLink } from "./lib/share";
@@ -68,7 +69,10 @@
     const { sets, promos } = $state.snapshot(collection.value) ?? { sets: [], promos: [] };
     return {
       ...prefs,
-      black_market_size: prefs.black_market_size || DEFAULT_PREFERENCES.black_market_size,
+      black_market_size:
+        prefs.black_market_size === undefined
+          ? DEFAULT_PREFERENCES.black_market_size
+          : prefs.black_market_size,
       sets,
       promos,
     };
@@ -129,7 +133,17 @@
   }
 
   /** Deal a new game from the user's collection and preferences. */
-  const deal = () => show(engine.generate(newOptions(), newSeed()), true);
+  function deal() {
+    const options = newOptions();
+    const sizeError = blackMarketSizeError(options.black_market_size);
+    if (sizeError) {
+      error = sizeError;
+      view = { name: "home" };
+      history.replaceState(null, "", location.pathname);
+      return;
+    }
+    show(engine.generate(options, newSeed()), true);
+  }
 
   /** Sort the game in view by *sortOrder*: set it up again, as its Board has no sort order. */
   async function sort(sortOrder: SortOrder) {
@@ -255,6 +269,7 @@
         onsort={sort}
         onswap={swap}
         game={view.game}
+        swapped={view.swapped}
         {catalog}
         {pool}
         saved={hasGame(savedGames.value, view.game.code)}

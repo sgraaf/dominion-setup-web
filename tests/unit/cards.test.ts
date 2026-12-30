@@ -9,6 +9,8 @@ import {
   isTraitMark,
   materialUrl,
   mergeZombies,
+  randomSwapPool,
+  randomSwapReplacements,
   searchCards,
   setIconUrl,
   sortCards,
@@ -222,6 +224,46 @@ describe("swaps", () => {
     const cards = [smithy, market, village, alms, mouse];
     expect(swapReplacements(cards, dealt, smithy)).toEqual([market, village]);
     expect(swapReplacements(cards, dealt, mouse)).toEqual([alms]);
+  });
+
+  test("a random base Kingdom swap uses Black Market cards only when no other card is available", () => {
+    const cards = [smithy, market, village, alms, mouse];
+    expect(randomSwapReplacements(cards, dealt, smithy, [])).toEqual([village]);
+    expect(randomSwapReplacements(cards, dealt, smithy, ["Village"])).toEqual([market]);
+    expect(randomSwapReplacements(cards, dealt, smithy, ["Village", "Market"])).toEqual([]);
+    expect(randomSwapReplacements(cards, dealt, mouse, [])).toEqual([alms]);
+  });
+
+  test("a random extra-pile swap does not use Black Market cards", () => {
+    const baneGame = game({ ...dealt, black_market: [cellar] });
+    expect(randomSwapReplacements([bane, cellar], baneGame, bane, [])).toEqual([]);
+    expect(randomSwapReplacements([bane, cellar, village], baneGame, bane, [])).toEqual([village]);
+
+    const ferrymanGame = game({ ...dealt, black_market: [village] });
+    expect(randomSwapReplacements([extra, village], ferrymanGame, extra, [])).toEqual([]);
+  });
+
+  test("random Ally and Prophecy pools use the full database", () => {
+    const order = { ...ally, name: "Order of Astrologers" };
+    const trappers = { ...ally, name: "Trappers' Lodge" };
+    const greatLeader = { ...prophecy, name: "Great Leader" };
+    const approachingArmy = { ...prophecy, name: "Approaching Army" };
+    const shared = game({ ...dealt, ally: order, prophecy: greatLeader });
+    const all = [order, trappers, greatLeader, approachingArmy];
+
+    const allyPool = randomSwapPool([], all, order, []);
+    expect(randomSwapReplacements(allyPool, shared, order, [])).toEqual([trappers]);
+    const prophecyPool = randomSwapPool([], all, greatLeader, []);
+    expect(randomSwapReplacements(prophecyPool, shared, greatLeader, [])).toEqual([
+      approachingArmy,
+    ]);
+    expect(randomSwapPool([village], all, smithy, [])).toEqual([village]);
+    expect(randomSwapPool([village], all, smithy, ["Village"])).toEqual([]);
+    expect(randomSwapPool([], all, order, ["Trappers' Lodge"])).toEqual([
+      order,
+      greatLeader,
+      approachingArmy,
+    ]);
   });
 });
 

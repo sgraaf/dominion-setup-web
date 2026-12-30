@@ -230,6 +230,34 @@ def test_set_up_returns_an_error_for_a_swap_that_is_not_possible() -> None:
     }
 
 
+def test_random_swap_uses_the_black_market_as_a_last_resort() -> None:
+    options = DEFAULT_OPTIONS | {
+        "sets": ["prosperity_2e"],
+        "include": ["Black Market"],
+        "black_market_size": 10000,
+    }
+    game = json.loads(bridge.generate(json.dumps(options)))["game"]
+    card = next(
+        card["name"] for card in game["kingdom"] if card["name"] != "Black Market"
+    )
+    set_up_options = SET_UP_OPTIONS | {
+        "sets": ["prosperity_2e"],
+        "swaps": [[card, None]],
+    }
+
+    result = json.loads(bridge.set_up(game["code"], json.dumps(set_up_options)))
+
+    assert "error" not in result, result
+    swapped = result["game"]
+    old_kingdom = {card["name"] for card in game["kingdom"]}
+    new_kingdom = {card["name"] for card in swapped["kingdom"]}
+    old_black_market = {card["name"] for card in game["black_market"]}
+    assert len(new_kingdom) == len(old_kingdom)
+    assert card not in new_kingdom
+    assert (new_kingdom - old_kingdom) <= old_black_market
+    assert len(swapped["black_market"]) == len(game["black_market"]) - 1
+
+
 def test_catalog_has_the_sets_of_the_cli() -> None:
     catalog = json.loads(bridge.catalog())
     assert catalog["version"] == bridge.VERSION

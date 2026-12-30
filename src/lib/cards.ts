@@ -93,6 +93,39 @@ export function swapReplacements(cards: Card[], game: Game, card: Card): Card[] 
   return cards.filter((other) => !inGame.has(other.name) && swapKind(other) === swapKind(card));
 }
 
+/** The candidate pool for a random swap. Allies and Prophecies use the full database. */
+export function randomSwapPool(
+  cards: Card[],
+  alliesAndProphecies: Card[],
+  card: Card,
+  exclude: string[],
+): Card[] {
+  const candidates =
+    card.types.includes("Ally") || card.types.includes("Prophecy") ? alliesAndProphecies : cards;
+  return candidates.filter((other) => !exclude.includes(other.name));
+}
+
+/**
+ * The cards that a random swap can draw, with Black Market cards as a last resort
+ * for a base Kingdom slot.
+ */
+export function randomSwapReplacements(
+  cards: Card[],
+  game: Game,
+  card: Card,
+  swapped: string[],
+): Card[] {
+  const candidates = swapReplacements(cards, game, card).filter(
+    (other) => !swapped.includes(other.name),
+  );
+  const blackMarket = new Set(game.black_market.map((other) => other.name));
+  const outsideBlackMarket = candidates.filter((other) => !blackMarket.has(other.name));
+  const isBaseKingdomSlot =
+    game.kingdom.some((other) => other.name === card.name) &&
+    card.marks.every((mark) => mark === "Obelisk" || isTraitMark(mark));
+  return isBaseKingdomSlot && outsideBlackMarket.length === 0 ? candidates : outsideBlackMarket;
+}
+
 /** The catalog's cards that a game is dealt from: those in its sets and Promos that are not excluded. */
 export function cardPool<T extends Card>(
   catalog: { sets: Catalog["sets"]; cards: T[] },

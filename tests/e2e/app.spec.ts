@@ -39,6 +39,13 @@ async function ownSets(page: Page, ...sets: string[]) {
   }, sets);
 }
 
+/** Own only *promos*, as if chosen on the collection screen. */
+async function ownPromos(page: Page, ...promos: string[]) {
+  await page.addInitScript((promos) => {
+    localStorage.setItem("collection", JSON.stringify({ sets: [], promos }));
+  }, promos);
+}
+
 const kingdomHeading = (page: Page) => page.getByRole("heading", { name: "Your Kingdom" });
 
 // Board links, as dominion-setup writes them
@@ -51,6 +58,10 @@ const ALLY_AND_PROPHECY =
 // with Menagerie as the Bane
 const YOUNG_WITCH =
   "kingdom=advisor,butcher,candlestick-maker,carnival,farrier,ferryman,plaza,soothsayer,stonemason,young-witch&bane=menagerie&ferryman=farmhands";
+const BLACK_MARKET =
+  "kingdom=anvil,bishop,black-market,charlatan,city,crystal-ball,expand,tiara,watchtower,workers-village&black-market=bank,clerk,collection,forge,grand-market,hoard,investment,kings-court,magnate,mint,monument,peddler,quarry,rabble,vault,war-chest&colony=on";
+const PROMO_SWAP =
+  "kingdom=artisan,bureaucrat,cellar,chapel,gardens,harbinger,poacher,smithy,stash,witch";
 
 test("a Board link sets up the same game as the CLI", async ({ page }) => {
   await page.goto(`/?${ADVENTURES}`);
@@ -249,6 +260,66 @@ test("swap the Ally and the Prophecy for ones of their kind, as the CLI does", a
   );
 });
 
+test("randomly swap Allies and Prophecies from outside the collection", async ({ page }) => {
+  await ownSets(page, "base_2e");
+  await page.goto(`/?${ALLY_AND_PROPHECY}`);
+  await expect(kingdomHeading(page)).toBeVisible();
+  const landscapes = page.getByRole("list", { name: "Landscapes", exact: true });
+  const dialog = page.getByRole("dialog");
+  for (const swapped of ["Order of Astrologers", "Great Leader"]) {
+    await landscapes.getByRole("button", { name: swapped, exact: true }).click();
+    const random = dialog.getByRole("button", { name: "Swap for a random card" });
+    await expect(random).toBeEnabled();
+    await random.click();
+    await expect(dialog).toBeHidden();
+    expect(await cardNames(page, "Landscapes")).not.toContain(swapped);
+    expect(await gameNames(page)).toEqual(cliNames(page.url()));
+  }
+});
+
+test("offer a manual replacement when a random swap has no unused cards", async ({ page }) => {
+  await ownPromos(page, "Stash", "Walled Village");
+  await page.goto(`/?${PROMO_SWAP}`);
+  await expect(kingdomHeading(page)).toBeVisible();
+  const kingdom = page.getByRole("list", { name: "Kingdom", exact: true });
+  await kingdom.getByRole("button", { name: "Stash", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Swap for a card you pick" }).click();
+  await page
+    .getByRole("list", { name: "Cards to swap for" })
+    .getByRole("button", { name: "Walled Village", exact: true })
+    .click();
+  await expect(dialog).toBeHidden();
+
+  // Stash was swapped out, so it remains a manual choice but not a random one.
+  await kingdom.getByRole("button", { name: "Walled Village", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Swap for a random card" })).toBeDisabled();
+  await expect(dialog).toContainText(
+    "No unused cards are available for a random swap. Pick a card instead.",
+  );
+  await dialog.getByRole("button", { name: "Swap for a card you pick" }).click();
+  expect(await cardNames(page, "Cards to swap for")).toEqual(["Stash"]);
+});
+
+test("do not direct to an empty picker when no swap replacements exist", async ({ page }) => {
+  await ownPromos(page);
+  await page.goto(`/?${BASE}`);
+  await expect(kingdomHeading(page)).toBeVisible();
+  await page
+    .getByRole("list", { name: "Kingdom", exact: true })
+    .getByRole("button")
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Swap for a random card" })).toBeDisabled();
+  await expect(dialog).toContainText(
+    "No unused cards are available for a random swap. There are no cards to swap for.",
+  );
+  await expect(dialog).not.toContainText("Pick a card instead");
+  await dialog.getByRole("button", { name: "Swap for a card you pick" }).click();
+  await expect(dialog).toContainText("There are no cards to swap for.");
+});
+
 test("pick the card to swap for from your collection, searched and sorted", async ({ page }) => {
   await ownSets(page, "base_2e");
   await page.goto(`/?${BASE}`);
@@ -377,4 +448,59 @@ test("works offline once loaded", async ({ page, context }) => {
   await page.goto(`/?${BASE}`);
   await expect(kingdomHeading(page)).toBeVisible();
   expect(await cardNames(page, "Kingdom")).toEqual(cliNames(BASE));
+});
+
+test("reject an invalid Black Market deck size before dealing", async ({ page }) => {
+  await ownSets(page, "base_2e");
+  await page.goto("/");
+  await page.locator("summary").filter({ hasText: "Black Market deck" }).click();
+  await page.getByRole("spinbutton").fill("10000");
+  await page.getByRole("button", { name: "Deal a Kingdom" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Black Market deck size must be a whole number between 1 and 60.",
+  );
+  await expect(page).toHaveURL("/");
+  await expect(kingdomHeading(page)).toBeHidden();
+  // This generate-only option does not prevent setting up an existing Board.
+  await page.goto(`/?${BASE}`);
+  await expect(kingdomHeading(page)).toBeVisible();
+});
+
+test("reject a malformed Black Market deck size before dealing", async ({ page }) => {
+  await ownSets(page, "base_2e");
+  await page.goto("/");
+  await page.locator("summary").filter({ hasText: "Black Market deck" }).click();
+  const input = page.getByRole("spinbutton");
+  await input.fill("");
+  await input.press("e");
+  await expect
+    .poll(() => input.evaluate((element) => (element as HTMLInputElement).validity.badInput))
+    .toBe(true);
+  await page.getByRole("button", { name: "Deal a Kingdom" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Black Market deck size must be a whole number between 1 and 60.",
+  );
+  await expect(page).toHaveURL("/");
+  await expect(kingdomHeading(page)).toBeHidden();
+});
+
+test("swap randomly when a Black Market deck leaves no other replacement", async ({ page }) => {
+  await ownSets(page, "prosperity_2e");
+  await page.goto(`/?${BLACK_MARKET}`);
+  await expect(kingdomHeading(page)).toBeVisible();
+  const kingdom = page.getByRole("list", { name: "Kingdom", exact: true });
+  const beforeKingdom = await cardNames(page, "Kingdom");
+  const beforeBlackMarket = await cardNames(page, "Black Market deck");
+  await kingdom.getByRole("button", { name: "Anvil", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const random = dialog.getByRole("button", { name: "Swap for a random card" });
+  await expect(random).toBeEnabled();
+  await random.click();
+  await expect(dialog).toBeHidden();
+  const afterKingdom = await cardNames(page, "Kingdom");
+  expect(afterKingdom).toHaveLength(beforeKingdom.length);
+  expect(afterKingdom).not.toContain("Anvil");
+  expect(afterKingdom.some((name) => beforeBlackMarket.includes(name))).toBe(true);
+  expect(await cardNames(page, "Black Market deck")).toHaveLength(beforeBlackMarket.length - 1);
+  expect(await gameNames(page)).toEqual(cliNames(page.url()));
 });

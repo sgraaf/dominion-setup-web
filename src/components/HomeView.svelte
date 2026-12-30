@@ -1,5 +1,6 @@
 <!-- Choose the options, and deal a Kingdom, or open a saved or recent game. -->
 <script lang="ts">
+  import { BLACK_MARKET_SIZE_LIMITS } from "../lib/options";
   import type { RecentGame } from "../lib/recent";
   import { collection, preferences } from "../lib/settings.svelte";
   import { DEFAULT_PREFERENCES, REQUIREMENTS, type Catalog, type Requirement } from "../lib/types";
@@ -46,7 +47,8 @@
 
   const tristate = (value: boolean | null) =>
     TRISTATE.find((choice) => choice.value === value)?.label ?? "";
-  const cardCount = (n: number) => (n === 0 ? "No cards" : n === 1 ? "1 card" : `${n} cards`);
+  const cardCount = (n: number | null) =>
+    n === null ? "Invalid" : n === 0 ? "No cards" : n === 1 ? "1 card" : `${n} cards`;
 
   const dealtAt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -209,13 +211,17 @@
     </OptionRow>
     <OptionRow
       label="Black Market deck"
-      value={cardCount(prefs.black_market_size || DEFAULT_PREFERENCES.black_market_size)}
+      value={cardCount(
+        prefs.black_market_size === undefined
+          ? DEFAULT_PREFERENCES.black_market_size
+          : prefs.black_market_size,
+      )}
     >
       <label class="flex items-center gap-3 text-[15px] text-muted">
         <input
           type="number"
-          min="1"
-          max="60"
+          min={BLACK_MARKET_SIZE_LIMITS.min}
+          max={BLACK_MARKET_SIZE_LIMITS.max}
           bind:value={prefs.black_market_size}
           class="h-11 w-24 rounded-xl bg-track px-3.5 text-ink focus:outline-2 focus:outline-accent"
         />

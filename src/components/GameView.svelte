@@ -8,6 +8,8 @@
     isLandscape,
     isSwappable,
     mergeZombies,
+    randomSwapPool,
+    randomSwapReplacements,
     setIconUrl,
     swapReplacements,
   } from "../lib/cards";
@@ -25,6 +27,7 @@
     game,
     catalog,
     pool,
+    swapped,
     saved,
     onsort,
     onswap,
@@ -38,6 +41,8 @@
     catalog: Catalog | null;
     /** The cards of the user's collection, to swap for. */
     pool: Card[];
+    /** Cards swapped out earlier, which a random swap must not draw again. */
+    swapped: string[];
     /** Whether the user saved this game. */
     saved: boolean;
     onsort: (sortOrder: SortOrder) => void;
@@ -59,6 +64,19 @@
     [...game.landscapes, game.ally, game.prophecy].filter((card) => card !== null),
   );
   const excluded = $derived(openCard !== null && preferences.value.exclude.includes(openCard.name));
+  const randomPool = $derived(
+    openCard
+      ? randomSwapPool(
+          pool,
+          catalog?.allies_and_prophecies ?? [],
+          openCard,
+          preferences.value.exclude,
+        )
+      : [],
+  );
+  const randomReplacements = $derived(
+    openCard ? randomSwapReplacements(randomPool, game, openCard, swapped) : [],
+  );
   // the groups, with the position of each one's first card in the deal
   const groups = $derived.by(() => {
     let start = 0;
@@ -410,6 +428,7 @@
   {excluded}
   ontoggleexclude={openCard && selectable.has(openCard.name) ? toggleExclude : undefined}
   replacements={openCard ? swapReplacements(pool, game, openCard) : []}
+  randomSwapDisabled={openCard ? randomReplacements.length === 0 : false}
   setOrder={catalog?.sets.map((set) => set.name)}
   onswap={openCard && isSwappable(game, openCard) ? swap : undefined}
 />

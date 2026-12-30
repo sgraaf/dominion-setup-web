@@ -13,6 +13,7 @@
     excluded = false,
     ontoggleexclude,
     replacements = [],
+    randomSwapDisabled = false,
     setOrder = [],
     onswap,
   }: {
@@ -23,6 +24,8 @@
     ontoggleexclude?: () => void;
     /** The cards to suggest for a swap. */
     replacements?: Card[];
+    /** Whether no unused cards are available for a random swap. */
+    randomSwapDisabled?: boolean;
     /** The names of the sets, in order, to sort the replacements by set. */
     setOrder?: string[];
     /** Swap the card for *replacement*, or for a random one if `null`; returns the error, if any. */
@@ -158,7 +161,7 @@
                 type="button"
                 class="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-surface-2 px-4 font-semibold hover:bg-surface-3 disabled:opacity-50"
                 onclick={() => swap(null)}
-                disabled={swapping}
+                disabled={swapping || randomSwapDisabled}
               >
                 <Icon name="shuffle" class="size-4" />
                 Swap for a random card
@@ -178,6 +181,16 @@
                 <Icon name="next" class="size-4" />
               </button>
             </div>
+            {#if randomSwapDisabled}
+              <p class="text-sm text-muted">
+                No unused cards are available for a random swap.
+                {#if replacements.length > 0}
+                  Pick a card instead.
+                {:else}
+                  There are no cards to swap for.
+                {/if}
+              </p>
+            {/if}
             {#if swapError}
               <p class="text-sm text-danger" role="alert">{swapError}</p>
             {/if}
